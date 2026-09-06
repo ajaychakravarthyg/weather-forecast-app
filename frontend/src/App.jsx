@@ -77,8 +77,9 @@ export default function App() {
       setFetchedAt(fetchedAtRef.current)
 
       const { location } = result
-      // Remember where we are, so the next visit resumes here.
-      storage.saveLastLocation(location)
+      // Remember where we are, and whether it came from the device or a search,
+      // so startup can decide between re-locating and restoring.
+      storage.saveLastLocation(location, descriptor?.type === 'geo' ? 'geo' : 'search')
 
       setHistory((previous) => {
         const entry = {
@@ -183,12 +184,16 @@ export default function App() {
     else runRequest((signal) => fetchWeatherByCoords(last.latitude, last.longitude, { signal }), last)
   }, [searchCity, selectLocation, runRequest])
 
-  // Startup: resume the last place you were looking at; on a first visit ask for
-  // the device location, falling back to the default city if that's refused.
+  // Startup, in priority order:
+  //   1. last time you used "Use my location" -> locate again, because you may
+  //      have moved since; restoring the old coordinate would show the wrong city
+  //   2. last time you searched a place -> restore exactly that
+  //   3. first ever visit -> ask for the device location
+  //   4. permission refused -> fall back to the default city, quietly
   useEffect(() => {
     const saved = storage.loadLastLocation()
-    if (saved) selectLocation(saved)
-    else useMyLocation({ quiet: true })
+    if (saved?.source === 'geo' || !saved) useMyLocation({ quiet: true })
+    else selectLocation(saved)
     return () => requestRef.current?.abort()
     // Intentionally runs once — later changes come from user actions.
     // eslint-disable-next-line react-hooks/exhaustive-deps

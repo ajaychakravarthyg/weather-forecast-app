@@ -42,11 +42,21 @@ export function loadLastLocation() {
   return isValidLocation(saved) ? saved : null
 }
 
-export function saveLastLocation(location) {
+/**
+ * Remember the last place, and — importantly — *how* it was chosen.
+ *
+ * `source: 'geo'` means the reading came from the device's position, so the next
+ * visit should locate you again rather than restoring a stale coordinate. Anyone
+ * who has moved since would otherwise be shown the wrong city indefinitely.
+ * `source: 'search'` means you picked a place deliberately, so it is restored
+ * exactly as saved.
+ */
+export function saveLastLocation(location, source = 'search') {
   if (!isValidLocation(location)) return
   // Store the structured parts, not just the label, so restoring renders the
   // card identically instead of collapsing into one run-on city name.
   write(LOCATION_KEY, {
+    source,
     name: location.name,
     label: location.label,
     admin1: location.admin1,
