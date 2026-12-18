@@ -3,14 +3,12 @@ name: CI
 # Build once, scan what was built, publish only what passed.
 #
 #   build-frontend ─┐
-#                   ├─► image (build → scan for CVEs → push if clean)
-#   check-backend  ─┘
-#   audit-deps ─────── independent, runs alongside
+#                   ├─► image (Nginx SPA: build → Trivy CVE scan → SBOM → push to GHCR)
+#   audit-deps     ─┘
 #
-# The frontend bundle is built in its own job and handed to the image build as an
-# artifact. The image that gets scanned is the exact image that gets pushed — it
-# is tagged and pushed from the local daemon rather than rebuilt, so the bytes
-# that were checked are the bytes that ship.
+# The static frontend bundle is built once and handed to the Nginx image build as an
+# artifact (`prebuilt` target). The image that gets scanned is the exact image that
+# gets pushed — tagged and pushed from the local daemon rather than rebuilt.
 
 on:
   push:
@@ -23,24 +21,25 @@ on:
     - cron: '17 4 * * 1'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   REGISTRY: ghcr.io
   NODE_VERSION: '22'
-  PYTHON_VERSION: '3.12'
-  # Pinned: an unpinned scanner makes builds fail on someone else's release day.
   TRIVY_IMAGE: aquasec/trivy:0.74.0
   SEVERITY: CRITICAL,HIGH
 
 jobs:
   # ==========================================================================
-  # 1. Build the React bundle, publish it as an artifact.
+  # 1. Build the static React bundle and publish it as an artifact.
   # ==========================================================================
   build-frontend:
-    name: Build frontend bundle
+    name: Build static frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,8 +50,6 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      # `npm ci` over `npm install`: installs the lockfile exactly, and fails if
-      # package.json and the lock have drifted apart.
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
@@ -65,7 +62,7 @@ jobs:
         working-directory: frontend
         run: |
           {
-            echo "### Frontend bundle"
+            echo "### Static frontend bundle"
             echo '```'
             du -sh dist
             ls -lh dist/assets | awk 'NR>1 {print $5, $9}'
@@ -81,42 +78,7 @@ jobs:
           if-no-files-found: error
 
   # ==========================================================================
-  # 2. Cheap backend sanity check — an image whose app cannot import is worse
-  #    than a ten-second check here.
-  # ==========================================================================
-  check-backend:
-    name: Check backend imports
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-          cache-dependency-path: backend/requirements.txt
-
-      - name: Install dependencies
-        working-directory: backend
-        run: pip install -r requirements.txt
-
-      - name: Import the app and assert its routes
-        working-directory: backend
-        run: |
-          python - <<'PY'
-          from app.main import app
-          routes = sorted(r.path for r in app.routes if r.path.startswith('/api'))
-          expected = {'/api/geocode', '/api/health', '/api/insights',
-                      '/api/weather', '/api/weather/coords'}
-          missing = expected - set(routes)
-          assert not missing, f"routes missing: {missing}"
-          print("routes:", ", ".join(routes))
-          PY
-
-  # ==========================================================================
-  # 3. Dependency-level CVEs. Image scanning covers what is installed in the
-  #    image; this covers the declared dependency trees, including dev-only
-  #    packages that never reach an image but do reach a developer's machine.
+  # 2. Dependency-level CVE audit.
   # ==========================================================================
   audit-deps:
     name: Audit dependencies
@@ -134,55 +96,25 @@ jobs:
         working-directory: frontend
         run: |
           npm ci --ignore-scripts
-          # Runtime dependencies gate the build; dev-only findings are reported
-          # but do not, since they never reach a shipped artifact.
           npm audit --omit=dev --audit-level=high
           echo "--- dev tree (advisory only) ---"
           npm audit --audit-level=critical || true
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      # Audits the *installed* environment rather than the requirements file:
-      # --requirement resolves into a throwaway venv and would only see the
-      # pinned lines, missing transitive packages — which is precisely where the
-      # starlette CVEs that prompted this lived.
-      - name: pip-audit
-        working-directory: backend
-        run: |
-          pip install -r requirements.txt pip-audit
-          pip-audit --strict --desc
-
   # ==========================================================================
-  # 4. Build each image, scan it, and push only if it is clean.
+  # 3. Package static bundle into Nginx, scan for CVEs, generate SBOM, push.
   # ==========================================================================
   image:
-    name: "Image: ${{ matrix.name }}"
+    name: "Image: frontend (Nginx)"
     runs-on: ubuntu-latest
-    needs: [build-frontend, check-backend]
+    needs: [build-frontend, audit-deps]
     permissions:
       contents: read
       packages: write
-      # Required to publish scan results to the repository's Security tab.
       security-events: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: frontend
-            context: ./frontend
-            target: prebuilt
-          - name: backend
-            context: ./backend
-            target: prod
     steps:
       - uses: actions/checkout@v4
 
-      # Only the frontend needs the bundle; the `prebuilt` target copies it
-      # straight into nginx instead of running npm a second time.
       - name: Download frontend bundle
-        if: matrix.name == 'frontend'
         uses: actions/download-artifact@v4
         with:
           name: frontend-dist
@@ -194,7 +126,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository }}-${{ matrix.name }}
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-frontend
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=branch
@@ -202,29 +134,26 @@ jobs:
             type=semver,pattern={{version}}
             type=sha,format=short
 
-      # Built into the local daemon, NOT pushed. Nothing is published before the
-      # scan has passed.
-      - name: Build image (load locally, do not push)
+      - name: Build Nginx image locally
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.context }}
-          target: ${{ matrix.target }}
+          context: ./frontend
+          target: prebuilt
           load: true
           push: false
-          tags: local/${{ matrix.name }}:candidate
+          tags: local/frontend:candidate
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Cache the Trivy vulnerability database
+      - name: Cache Trivy vulnerability database
         uses: actions/cache@v4
         with:
           path: ~/.cache/trivy
           key: trivy-db-${{ github.run_id }}
           restore-keys: trivy-db-
 
-      # ---------------------------------------------------------------- scan --
-      - name: Scan for CVEs (human-readable)
+      - name: Scan for CVEs (table + Job Summary)
         run: |
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
@@ -235,15 +164,15 @@ jobs:
               --ignore-unfixed \
               --exit-code 0 \
               --format table \
-              "local/${{ matrix.name }}:candidate" | tee scan.txt
+              local/frontend:candidate | tee scan.txt
           {
-            echo "### ${{ matrix.name }} image — CVE scan"
+            echo "### frontend image — CVE scan"
             echo '```'
             tail -n 60 scan.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish results to the Security tab
+      - name: Publish SARIF to Security tab
         run: |
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
@@ -251,34 +180,32 @@ jobs:
             -v "$PWD:/out" \
             "$TRIVY_IMAGE" image \
               --scanners vuln --severity "$SEVERITY" --ignore-unfixed \
-              --exit-code 0 --format sarif --output "/out/trivy-${{ matrix.name }}.sarif" \
-              "local/${{ matrix.name }}:candidate"
+              --exit-code 0 --format sarif --output /out/trivy-frontend.sarif \
+              local/frontend:candidate
 
       - name: Upload SARIF
         uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: trivy-${{ matrix.name }}.sarif
-          category: trivy-${{ matrix.name }}
+          sarif_file: trivy-frontend.sarif
+          category: trivy-frontend
 
-      - name: Generate SBOM (CycloneDX)
+      - name: Generate CycloneDX SBOM
         run: |
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$HOME/.cache/trivy:/root/.cache/trivy" \
             -v "$PWD:/out" \
             "$TRIVY_IMAGE" image \
-              --format cyclonedx --output "/out/sbom-${{ matrix.name }}.json" \
-              "local/${{ matrix.name }}:candidate"
+              --format cyclonedx --output /out/sbom-frontend.json \
+              local/frontend:candidate
 
       - name: Upload SBOM
         uses: actions/upload-artifact@v4
         with:
-          name: sbom-${{ matrix.name }}
-          path: sbom-${{ matrix.name }}.json
+          name: sbom-frontend
+          path: sbom-frontend.json
           retention-days: 30
 
-      # The gate. Runs last of the scan steps so the report above is always
-      # published even when this fails.
       - name: Fail on fixable CRITICAL/HIGH CVEs
         run: |
           docker run --rm \
@@ -290,11 +217,9 @@ jobs:
               --ignore-unfixed \
               --exit-code 1 \
               --quiet \
-              "local/${{ matrix.name }}:candidate"
+              local/frontend:candidate
           echo "No fixable ${SEVERITY} vulnerabilities."
 
-      # ---------------------------------------------------------------- push --
-      # Reached only if the gate passed. Pushes the scanned image itself.
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
@@ -303,12 +228,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Tag and push the scanned image
+      - name: Tag and push scanned image
         if: github.event_name != 'pull_request'
         run: |
           while IFS= read -r tag; do
             [ -z "$tag" ] && continue
             echo "pushing $tag"
-            docker tag "local/${{ matrix.name }}:candidate" "$tag"
+            docker tag local/frontend:candidate "$tag"
             docker push "$tag"
           done <<< "${{ steps.meta.outputs.tags }}"

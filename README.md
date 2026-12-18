@@ -1,15 +1,11 @@
 # ⛅ Weather Dashboard
 
-A modern, responsive weather dashboard built with **React (Vite)** and **FastAPI**, powered by the
+A modern, responsive **100% static** weather dashboard built with **React (Vite)**, powered directly by the
 [Open-Meteo API](https://open-meteo.com).
 
-**Zero cost, zero API keys, zero signup.** Open-Meteo is free for non-commercial use and requires no
-authentication, so you can clone this repo and have it running in under two minutes — and deploy it
-publicly for free.
-
-The React frontend never talks to Open-Meteo directly. It calls the FastAPI backend, which handles
-geocoding, forecasting, response normalisation and caching. That keeps the API logic server-side and
-the React components clean.
+**Zero cost, zero backend, zero API keys, zero cold start.** Open-Meteo is free for non-commercial use,
+requires no authentication, and supports browser CORS out of the box — so the built static bundle runs
+anywhere (Vercel, Render, GitHub Pages, or the hardened Nginx container built & Trivy-scanned in CI).
 
 ---
 
@@ -59,10 +55,9 @@ hourly strip and the 7-day list, so the tooltip enhances the data rather than ga
 ## 🧱 Tech stack
 
 **Frontend** — React 19, Vite 7, Recharts 3, plain CSS (no framework, no runtime CSS-in-JS)
-**Backend** — Python 3.12, FastAPI, Uvicorn, httpx, Pydantic v2
-**Data** — [Open-Meteo](https://open-meteo.com) forecast + geocoding APIs (no key)
-**Containers** — Docker + Docker Compose (nginx serving the SPA and proxying the API)
-**Hosting** — one Render Blueprint deploys both services, or Vercel + Render. Free either way.
+**Data** — [Open-Meteo](https://open-meteo.com) forecast, geocoding & ERA5 archive APIs directly from the browser (no backend, no API key, built-in client TTL cache)
+**Containers & CI/CD** — Nginx Alpine container + GitHub Actions DevSecOps pipeline (build-once `prebuilt` target, Trivy CVE gate, SARIF Security tab upload, CycloneDX SBOM, GHCR)
+**Hosting** — Static CDN (Vercel / Render Blueprint) with zero cold start.
 
 ---
 
