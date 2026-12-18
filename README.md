@@ -1,11 +1,15 @@
 # ⛅ Weather Dashboard
 
-A modern, responsive **100% static** weather dashboard built with **React (Vite)**, powered directly by the
-[Open-Meteo API](https://open-meteo.com).
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0B7550?style=for-the-badge&logo=githubpages&logoColor=white)](https://ajaychakravarthyg.github.io/weather-forecast-app/)
+[![CI](https://github.com/ajaychakravarthyg/weather-forecast-app/actions/workflows/ci.yml/badge.svg)](https://github.com/ajaychakravarthyg/weather-forecast-app/actions/workflows/ci.yml)
+[![Deploy to GitHub Pages](https://github.com/ajaychakravarthyg/weather-forecast-app/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/ajaychakravarthyg/weather-forecast-app/actions/workflows/deploy-pages.yml)
+[![Release](https://img.shields.io/github/v/release/ajaychakravarthyg/weather-forecast-app?color=1F5FD6)](https://github.com/ajaychakravarthyg/weather-forecast-app/releases)
 
-**Zero cost, zero backend, zero API keys, zero cold start.** Open-Meteo is free for non-commercial use,
-requires no authentication, and supports browser CORS out of the box — so the built static bundle runs
-anywhere (Vercel, Render, GitHub Pages, or the hardened Nginx container built & Trivy-scanned in CI).
+> **Live URL:** **https://ajaychakravarthyg.github.io/weather-forecast-app/**
+
+A modern, responsive **100% static** weather dashboard built with **React 19 + Vite 7**, powered directly by the [Open-Meteo API](https://open-meteo.com).
+
+**Zero cost, zero backend, zero API keys, zero cold start.** Open-Meteo is free for non-commercial use, requires no authentication, and supports browser CORS out of the box — so the static bundle loads instantly on **GitHub Pages** and can also be run anywhere via the hardened, Trivy-scanned **Alpine Nginx** container published to GHCR.
 
 ---
 
@@ -13,408 +17,150 @@ anywhere (Vercel, Render, GitHub Pages, or the hardened Nginx container built & 
 
 | | Feature |
 |---|---|
-| 🔎 | **City search with disambiguation** — a debounced dropdown of matches, so you can tell London/England from London/Ontario from London/Kentucky |
-| 🌡️ | **Current conditions** — temperature, "feels like", condition + icon, humidity, wind (with compass direction), pressure, UV index, cloud cover, precipitation, gusts, sunrise/sunset |
+| 🔎 | **City search with disambiguation** — debounced dropdown of matches (e.g., London/England vs. London/Ontario vs. London/Kentucky) |
+| 🌡️ | **Current conditions** — temperature, "feels like", condition + icon, humidity, wind (with compass direction), pressure, UV index, cloud cover, precipitation, gusts, visibility, sunrise/sunset |
 | 📅 | **7-day forecast** — daily min/max, condition icons, chance of precipitation, and a mini range bar showing each day's span against the week |
-| ⏱️ | **24-hour forecast** — a scrollable hourly strip with per-hour icons, temperatures and rain chance |
-| 📈 | **Temperature chart** — a Recharts area chart that toggles between the 7-day high/low and the 24-hour temperature vs. "feels like", with a crosshair tooltip |
-| 📍 | **Geolocation** — a "Use my location" button using the browser Geolocation API, reverse-geocoded to a real place name |
-| 🔄 | **Unit toggle** — °C/°F, and with it km/h ⇄ mph, hPa ⇄ inHg, mm ⇄ in. Converted client-side, so switching is instant and never refetches |
-| 🕘 | **Search history** — your recent cities as clickable chips; re-searching uses the stored coordinates and skips geocoding |
-| 📈 | **Local climate insights** — how the last 30 days compare with the same stretch last year, where this month sits in the local rainfall year, and today against the seasonal normal. Derived from several years of ERA5 history for those exact coordinates |
-| 💾 | **Picks up where you left off** — the last location, recent cities and unit choice persist across reloads. On a first visit it asks for your device location and falls back to a default city if you decline |
-| ⏳ | **Loading & error states** — a spinner on first load, a top progress bar on refetch (the previous data stays on screen rather than flashing a skeleton), and specific, friendly messages for "city not found", network failures and a cold-starting backend |
-| 🏞️ | **Photographic skies (optional)** — drop images into `frontend/public/sky/` and they become the background, resolved per condition and time of day with a fallback chain so two files or twelve both work. A darken/desaturate/grade treatment makes unrelated photos read as one system and keeps text legible. With the folder empty it falls back to the procedural canvas sky. See [`frontend/public/sky/README.md`](frontend/public/sky/README.md). |
-| 🎨 | **Polish** — the background tint responds to the current weather and to day/night, glassmorphism cards, staggered entry animations, full keyboard support in the search dropdown, and `prefers-reduced-motion` respected |
-
-### A note on the chart
-
-The two series use a colour pair validated for colour-vision deficiency against the actual dark card
-surface (CVD separation ΔE 26.8 protan / 32.4 tritan; both above 3:1 contrast). Colour follows the
-*entity*, not its rank — "High" is always warm and "Low" always cool, so a series never changes colour
-when the lines cross. A legend is always present, and every plotted value is also printed in the
-hourly strip and the 7-day list, so the tooltip enhances the data rather than gating it.
+| ⏱️ | **24-hour forecast** — scrollable hourly strip with per-hour icons, temperatures, and rain chance |
+| 📈 | **Temperature chart** — Recharts area chart toggling between 7-day high/low and 24-hour temperature vs. "feels like", with crosshair tooltip and CVD-validated palette |
+| 📍 | **Geolocation** — "Use my location" button using the browser Geolocation API, reverse-geocoded to a real place name |
+| 🔄 | **Instant unit toggle** — °C/°F, km/h ⇄ mph, hPa ⇄ inHg, mm ⇄ in, converted client-side with zero refetching |
+| 🕘 | **Search history & persistence** — recent cities as clickable chips; last location and unit choice persist in `localStorage` |
+| 🌍 | **Local climate insights** — 5-year ERA5 historical analysis computed in-browser (year-on-year temperature & rain comparison, climatological monsoon/season classification, and today vs. seasonal normal) |
+| ⚡ | **Client-side TTL cache** — forecasts cached 10 min, geocoding & ERA5 archive cached 24 h in memory |
+| 🏞️ | **Optional photographic skies** — drop images into `frontend/public/sky/` and they load automatically with a fallback chain; otherwise renders the procedural canvas sky |
 
 ---
 
-## 📸 Screenshots
+## 🧱 Tech Stack
 
-> Replace these placeholders with your own captures — drop the files into `docs/` and the paths below
-> will pick them up.
-
-| Desktop | Mobile |
-|---|---|
-| ![Desktop dashboard](docs/screenshot-desktop.png) | ![Mobile dashboard](docs/screenshot-mobile.png) |
-
-| Temperature chart | City search |
-|---|---|
-| ![Temperature chart](docs/screenshot-chart.png) | ![City search dropdown](docs/screenshot-search.png) |
+- **Frontend:** React 19, Vite 7, Recharts 3, plain CSS (no runtime CSS-in-JS)
+- **Data APIs:** [Open-Meteo](https://open-meteo.com) (Forecast, Geocoding, ERA5 Historical Archive) + [BigDataCloud](https://www.bigdatacloud.com/) reverse geocoding — zero keys required
+- **Hosting:** **GitHub Pages** (`https://ajaychakravarthyg.github.io/weather-forecast-app/`), deployed automatically on pushes to `main` and published **GitHub Releases**
+- **Containers & DevSecOps CI:** Hardened Alpine Nginx container (`prebuilt` target) + GitHub Actions pipeline with `npm audit`, **Trivy** CVE gating, **SARIF** Security tab upload, **CycloneDX SBOM** generation, and **GHCR** publishing
 
 ---
 
-## 🧱 Tech stack
+## 📂 Project Structure
 
-**Frontend** — React 19, Vite 7, Recharts 3, plain CSS (no framework, no runtime CSS-in-JS)
-**Data** — [Open-Meteo](https://open-meteo.com) forecast, geocoding & ERA5 archive APIs directly from the browser (no backend, no API key, built-in client TTL cache)
-**Containers & CI/CD** — Nginx Alpine container + GitHub Actions DevSecOps pipeline (build-once `prebuilt` target, Trivy CVE gate, SARIF Security tab upload, CycloneDX SBOM, GHCR)
-**Hosting** — Static CDN (Vercel / Render Blueprint) with zero cold start.
-
----
-
-## 📂 Project structure
-
-```
+```text
 weather-forecast-app/
-├── backend/
-│   ├── app/
-│   │   ├── main.py           # FastAPI app, routes, CORS, error handling
-│   │   ├── open_meteo.py     # Open-Meteo client, TTL cache, response mapping
-│   │   ├── models.py         # Pydantic response models (the JSON contract)
-│   │   └── weather_codes.py  # WMO weather code -> description + group
-│   └── requirements.txt
+├── .github/workflows/
+│   ├── ci.yml                  # Build bundle -> npm audit -> Nginx image -> Trivy -> SBOM -> GHCR
+│   └── deploy-pages.yml        # Build & deploy static bundle to GitHub Pages (push + release)
 ├── frontend/
 │   ├── src/
-│   │   ├── components/
-│   │   │   ├── SearchBar.jsx        # search + debounced suggestion dropdown
-│   │   │   ├── CurrentWeather.jsx   # hero card + stat grid
-│   │   │   ├── DailyForecast.jsx    # 7-day list
-│   │   │   ├── HourlyForecast.jsx   # 24-hour scroll strip
-│   │   │   ├── TempChart.jsx        # Recharts area chart
-│   │   │   ├── UnitToggle.jsx       # °C / °F
-│   │   │   ├── SearchHistory.jsx    # recent-city chips
-│   │   │   ├── Spinner.jsx
-│   │   │   └── ErrorMessage.jsx
-│   │   ├── utils/
-│   │   │   ├── units.js      # unit conversion + number formatting
-│   │   │   └── weather.js    # icons, date/time formatting, flags
-│   │   ├── api.js            # fetch wrapper + typed errors
-│   │   ├── theme.js          # chart palette (shared with CSS)
-│   │   ├── styles.css
-│   │   ├── App.jsx           # state, data fetching, layout
+│   │   ├── api.js              # Direct Open-Meteo client, response mapper & TTL cache
+│   │   ├── insights.js         # Client-side ERA5 climatology & seasonal fact engine
+│   │   ├── weatherCodes.js     # WMO weather interpretation codes
+│   │   ├── components/         # SearchBar, CurrentWeather, DailyForecast, HourlyForecast, TempChart, etc.
+│   │   ├── utils/              # units.js, weather.js, storage.js, skyPhoto.js
+│   │   ├── App.jsx
 │   │   └── main.jsx
-│   ├── .env.example
-│   ├── vercel.json
-│   ├── vite.config.js
+│   ├── Dockerfile              # Multi-stage: dev | build | prod | prebuilt (Alpine Nginx)
+│   ├── nginx.conf              # Static SPA Nginx config with gzip, immutable asset cache & headers
+│   ├── vite.config.js          # Subpath-safe base path & Recharts chunk splitting
 │   └── package.json
-├── docker-compose.yml        # nginx + FastAPI (production-style)
-├── docker-compose.dev.yml    # live-reload stack for development
-├── render.yaml               # Render Blueprint — deploys API + web together
-├── DEPLOY.md                 # deployment walkthrough
-├── .gitignore
+├── docker-compose.yml          # Static Nginx container (:8080)
+├── docker-compose.dev.yml      # Vite HMR dev container (:5173)
+├── render.yaml                 # Optional Render Static Site Blueprint
+├── DEPLOY.md                   # Deployment options walkthrough
 └── README.md
 ```
 
-Each service also carries its own `Dockerfile` and `.dockerignore`, and the frontend
-has an `nginx.conf.template` used by the production image.
-
 ---
 
-## 🚀 Run it locally
+## 🚀 Run Locally
 
-**Prerequisites:** Python 3.10+ and Node.js 18+.
-*(Prefer containers? Skip to [Run it with Docker](#-run-it-with-docker) — one command, no local toolchain.)*
-
-You'll need **two terminals** — one for each server.
-
-### Terminal 1 — backend (port 8000)
+**Prerequisite:** Node.js 20+ (or skip straight to [Run with Docker](#-run-with-docker)).
 
 ```bash
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
-
-Verify it's up: <http://127.0.0.1:8000/api/health> → `{"status":"ok"}`
-Interactive API docs: <http://127.0.0.1:8000/docs>
-
-### Terminal 2 — frontend (port 5173)
-
-```bash
-cd frontend
-npm install
+git clone https://github.com/ajaychakravarthyg/weather-forecast-app.git
+cd weather-forecast-app/frontend
+npm ci
 npm run dev
 ```
 
-Open **<http://localhost:5173>** and you're done.
+Open **http://localhost:5173** — no `.env` file, no backend server, and no API keys needed.
 
-No `.env` file is needed locally: the Vite dev server proxies `/api/*` to `http://127.0.0.1:8000`
-(configured in `vite.config.js`), so there are no CORS issues and nothing to configure.
-
-> **On Debian/Ubuntu**, if `python3 -m venv` fails with *"ensurepip is not available"*, install the
-> venv package first: `sudo apt install python3-venv`
-
----
-
-## 🔌 API reference
-
-The backend returns all values in **metric** units (°C, km/h, hPa, mm); the frontend converts for
-display, which is why the unit toggle needs no refetch.
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/health` | Liveness check. Ping to wake a sleeping Render instance. |
-| `GET` | `/api/geocode?q=London&count=5` | City name → candidate locations (powers the dropdown). |
-| `GET` | `/api/weather?city=London&hours=24` | Geocode + full forecast for the best match. |
-| `GET` | `/api/weather/coords?lat=51.5&lon=-0.13&name=London&admin1=England&country=United+Kingdom` | Forecast for explicit coordinates. Pass the place's parts to render it exactly as searched; omit them all to reverse-geocode a name. |
-| `GET` | `/api/insights?lat=51.5&lon=-0.13&tmax=24` | Climate context from the ERA5 archive. Fails soft — returns an empty list rather than an error, so the panel just hides. |
-
-Errors come back as `{"detail": "..."}` with a meaningful status code (`404` for an unknown city,
-`503` when Open-Meteo is unreachable). Forecast responses are cached in-process for 10 minutes,
-geocoding for 24 hours and archive history for 24 hours, which keeps the app well inside
-Open-Meteo's free-tier limits.
-
-The insights endpoint reads Open-Meteo's [historical archive](https://open-meteo.com/en/docs/historical-weather-api)
-(ERA5 reanalysis) — also free, also no key. One request covers five years of dailies, and every
-fact is computed from it. Nothing is hardcoded per country: the "monsoon season" label, for
-instance, is earned by a real climatological test — at least 70% of annual rainfall concentrated in
-the wettest four consecutive months, *and* enough absolute rain to mean something. So it appears for
-Mumbai (91%) and not for Cairo, whose rainfall is just as lopsided but essentially nil.
-
-Try it:
+### Production build & local preview
 
 ```bash
-curl "http://127.0.0.1:8000/api/weather?city=Tokyo"
-curl "http://127.0.0.1:8000/api/geocode?q=London&count=3"
+cd frontend
+npm run build
+npm run preview
 ```
 
 ---
 
-## 🐳 Run it with Docker
+## 🐳 Run with Docker
 
-If you'd rather not install Python and Node at all, the whole stack runs in two containers.
+### Option 1 — Build & run with Docker Compose
 
 ```bash
 docker compose up --build
 ```
 
-Then open **<http://localhost:8080>**. That's it — no `.env`, no CORS setup.
+Open **http://localhost:8080**. Stop with `Ctrl+C` then `docker compose down`.
 
-To stop it: `Ctrl+C`, then `docker compose down`.
+### Option 2 — Pull the pre-scanned GHCR container image
 
-### How the containers fit together
+CI publishes the scanned Alpine Nginx image on every push to `main` and `v*` release:
 
-```
-                    ┌─────────────────────────────┐
-  browser  ─────►   │  frontend  (nginx :80)      │
-  :8080             │   /        → static SPA     │
-                    │   /api/*   → proxy ────────┐│
-                    └───────────────────────────┼┘
-                                                │  docker network
-                    ┌───────────────────────────▼─┐
-                    │  backend  (uvicorn :8000)   │  ──►  Open-Meteo
-                    └─────────────────────────────┘
+```bash
+docker run --rm -p 8080:80 ghcr.io/ajaychakravarthyg/weather-forecast-app-frontend:latest
 ```
 
-The key detail: **nginx serves the app and proxies `/api` to the backend**, so the browser
-only ever talks to one origin. That means no CORS configuration, and no API URL baked in at
-build time — the frontend uses relative `/api/...` paths. Port `8000` is also published so you
-can hit the API and its `/docs` page directly, but the app doesn't need it.
-
-| Service | Image size | Port | Notes |
-|---|---|---|---|
-| `frontend` | ~74 MB | `8080` → 80 | Multi-stage build; only the compiled `dist/` reaches the nginx image |
-| `backend` | ~233 MB | `8000` → 8000 | `python:3.12-slim`, runs as non-root `appuser` (UID 1000) |
-
-Both containers declare healthchecks, and the frontend waits for the backend to report
-healthy (`depends_on: condition: service_healthy`) before it starts accepting traffic.
-
-### Development, with live reload
-
-The default compose file builds an optimised bundle, so it won't pick up your edits. For
-day-to-day work use the dev stack instead:
+### Option 3 — Live-reload dev container (HMR)
 
 ```bash
 docker compose -f docker-compose.dev.yml up --build
+# http://localhost:5173
 ```
-
-Open **<http://localhost:5173>**. This runs the Vite dev server with HMR and `uvicorn --reload`,
-with your source bind-mounted in — edit a file on the host and the browser updates. Here Vite
-does the `/api` proxying (`VITE_PROXY_TARGET` points it at the backend container), so nginx
-isn't involved at all.
-
-### Useful commands
-
-```bash
-docker compose logs -f backend        # follow backend logs
-docker compose logs -f frontend       # follow nginx logs
-docker compose ps                     # status + health
-docker compose exec backend sh        # shell into the API container
-docker compose up --build --force-recreate   # rebuild from scratch
-docker compose down -v                # stop and remove volumes
-```
-
-### Building the images on their own
-
-```bash
-# Backend
-docker build -t weather-backend ./backend
-docker run --rm -p 8000:8000 weather-backend
-
-# Frontend — BACKEND_ORIGIN is read at container start, not build time
-docker build -t weather-frontend ./frontend
-docker run --rm -p 8080:80 -e BACKEND_ORIGIN=http://host.docker.internal:8000 weather-frontend
-```
-
-The backend honours `$PORT`, so the same image runs unchanged on Render, Fly.io or Cloud Run.
-If you need the frontend to call a backend on a *different* origin (rather than through the
-nginx proxy), bake it in at build time instead:
-
-```bash
-docker build -t weather-frontend \
-  --build-arg VITE_API_BASE_URL=https://your-api.onrender.com ./frontend
-```
-
-> **Permission denied on `/var/run/docker.sock`?** Your user isn't in the `docker` group.
-> Either prefix the commands with `sudo`, or add yourself once:
-> `sudo usermod -aG docker $USER` — then log out and back in (or run `newgrp docker`).
 
 ---
 
-## 🔁 CI/CD
+## 🔁 CI/CD & Release Deployment
 
-`.github/workflows/ci.yml` runs on every push to `main`, every pull request, and
-weekly on a schedule.
+Two GitHub Actions workflows keep deployment and container security automated:
 
+### 1. GitHub Pages Deployment (`.github/workflows/deploy-pages.yml`)
+- **Triggers:** Every **GitHub Release** (`release: published`), every push to `main`, or manual `workflow_dispatch`
+- Builds the static bundle with `VITE_BASE_PATH=/weather-forecast-app/`
+- Uploads the Pages artifact and deploys directly to **https://ajaychakravarthyg.github.io/weather-forecast-app/**
+
+To ship a new release:
+```bash
+gh release create v1.1.0 --title "v1.1.0" --generate-notes
 ```
+
+### 2. DevSecOps Container Pipeline (`.github/workflows/ci.yml`)
+- **Triggers:** Push to `main` / `v*` tags, pull requests, and weekly scheduled CVE rescans (`cron: '17 4 * * 1'`)
+
+```text
 build-frontend ─┐
-                ├─► image  (build → scan for CVEs → push only if clean)
-check-backend  ─┘
-audit-deps ─────── independent, runs alongside
+                ├─► image (Nginx prebuilt -> Trivy CVE gate + SARIF -> CycloneDX SBOM -> GHCR)
+audit-deps     ─┘
 ```
 
-### The pipeline
+- **Build once:** `frontend/dist` is built once, audited (`npm audit --omit=dev --audit-level=high`), and passed into the Dockerfile's `prebuilt` target so the tested bundle is byte-for-byte what ships.
+- **Scan before push:** The Nginx image is built locally (`load: true, push: false`), scanned with pinned `aquasec/trivy:0.74.0`, uploads **SARIF** to the repository's **Security** tab, generates a **CycloneDX SBOM** artifact (retained 30 days), and fails on any fixable `CRITICAL` or `HIGH` CVE (`--ignore-unfixed`) before tagging and pushing the exact scanned image to **GHCR**.
+- **Patched base image:** The runtime stage runs `apk upgrade --no-cache` on `nginx:1.27-alpine` so stale OS packages don't introduce fixable CVEs.
 
-| Job | What it does |
-|---|---|
-| **build-frontend** | `npm ci` then `npm run build`, uploads `frontend/dist` as an artifact |
-| **check-backend** | installs requirements, imports the app and asserts all five `/api` routes register |
-| **audit-deps** | `npm audit` on the production tree (dev findings advisory only) and `pip-audit` on the installed environment |
-| **image** | matrix over frontend/backend: build → **CVE scan** → SBOM → push if the gate passed |
-
-### Two properties worth knowing
-
-**The artifact is built once.** `npm run build` runs in its own job; the image
-build downloads that artifact and uses the Dockerfile's `prebuilt` target, which
-copies `dist/` straight into nginx rather than running npm again. The bundle that
-was built is the bundle that ships.
-
-**The image that was scanned is the image that ships.** The build step uses
-`load: true` with `push: false`, so nothing reaches the registry before the scan.
-After the gate passes, the *same local image* is tagged and pushed — it is never
-rebuilt, so the bytes that were checked and the bytes that ship cannot differ.
-
-### The CVE gate
-
-Trivy (pinned to `aquasec/trivy:0.74.0` — an unpinned scanner makes builds fail
-on someone else's release day) scans each image and the build **fails on
-CRITICAL or HIGH vulnerabilities that have a fix available**.
-
-Results go three places: a readable table in the job summary, SARIF uploaded to
-the repository's **Security tab**, and a CycloneDX **SBOM** kept as an artifact
-for 30 days.
-
-#### Why `--ignore-unfixed`
-
-Because the alternative is a gate nobody can ever pass. Scanning the images
-before this work found:
-
-| | CRITICAL | HIGH | Fixable |
-|---|---|---|---|
-| backend | 3 | 16 | 3 |
-| frontend | 1 | 34 | 35 |
-
-The unfixable ones are base-image CVEs with no patched version published — there
-is no action a developer can take, so blocking on them would mean a permanently
-red pipeline and a gate everyone learns to ignore. Gating on *fixable* findings
-keeps every failure actionable.
-
-That distinction was worth making, because the fixable ones were all real:
-
-- **backend** — the FastAPI pin dragged in `starlette 0.41.3`, carrying three HIGH
-  CVEs. Fixed by moving to FastAPI 0.141.1 / starlette 1.6.0.
-- **frontend** — all 35 came from stale Alpine packages in the base image
-  (`libssl3`, `libexpat`, `libxml2`, `libpng`, `musl`, `zlib`…), none from
-  application code. Fixed with `apk upgrade --no-cache` in the runtime stage;
-  the backend does the equivalent with `apt-get upgrade`.
-
-Both images now report **zero fixable CRITICAL/HIGH**, and the gate was verified
-in both directions — it passes on the patched images and exits non-zero on the
-unpatched `nginx:1.27-alpine` base.
-
-### Registry
-
-Images publish to GitHub Container Registry, authenticated with the built-in
-`GITHUB_TOKEN`, so there are no secrets to configure:
-
-```
-ghcr.io/<you>/weather-forecast-app-frontend:latest
-ghcr.io/<you>/weather-forecast-app-backend:latest
-```
-
-Tagged `latest` on `main`, plus short SHA, branch name, and semver tags for `v*`
-releases. Pull requests **build and scan but do not push** — a fork's token
-cannot write packages, and unreviewed code should not publish an image.
-
-### Reproducing it locally
+### Reproduce the CI security gate locally
 
 ```bash
-# the artifact-based image build CI performs
 cd frontend && npm ci && npm run build
 docker build --target prebuilt -t weather-frontend .
-
-# the same gate CI applies
 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
   aquasec/trivy:0.74.0 image --scanners vuln \
   --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 weather-frontend
 ```
 
-> The plain `docker compose up --build` path is untouched — it uses the `prod`
-> target and builds the bundle inside the image, so it needs no prerequisites.
+See **[DEPLOY.md](DEPLOY.md)** for alternative hosting options (Vercel, Render Blueprint, or Docker).
 
 ---
 
-## ☁️ Deploy for free
+## 📄 License & Credits
 
-Two free paths, no credit card. The fastest is **one Blueprint that deploys both
-services** — `render.yaml` wires the frontend to the API automatically, so there
-is nothing to copy between dashboards:
-
-> Render → **New +** → **Blueprint** → pick this repo → **Apply**
-
-Full walkthrough, the Vercel + Render alternative, notes on the free-tier cold
-start, and how to deploy the published container images instead:
-**[DEPLOY.md](DEPLOY.md)**.
-
----
-
-## 🛠️ Design notes & possible extensions
-
-A few decisions worth knowing if you want to build on this:
-
-- **State persists in `localStorage`** (`src/utils/storage.js`): the last location, recent cities and
-  unit choice. Every access is guarded, because Safari private mode throws rather than degrading.
-- **A first visit asks for geolocation** and quietly falls back to `DEFAULT_CITY` in `App.jsx` if
-  permission is refused — a new visitor never gets an error as their first impression.
-- **The cache is in-process**, which is right for a single free instance. For horizontal scaling, swap
-  `TTLCache` in `open_meteo.py` for Redis.
-- **Times are rendered in the location's timezone** — a Tokyo forecast reads in Tokyo time regardless of
-  where the browser is. Open-Meteo returns naive local ISO strings, and `utils/weather.js` parses their
-  parts directly rather than through `Date` UTC handling, which would double-shift them.
-- Ideas: an air-quality panel (Open-Meteo has a free air-quality API), a favourites list, a
-  precipitation bar chart, or a wind-direction compass.
-
----
-
-## 📄 License
-
-MIT — do whatever you like with it.
-
-## 🙏 Credits
-
-Weather and geocoding data from [Open-Meteo](https://open-meteo.com), free for non-commercial use
-under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Reverse geocoding for the
-"Use my location" label uses the key-less
-[BigDataCloud client endpoint](https://www.bigdatacloud.com/), and degrades gracefully to
-coordinates if unavailable.
+- **License:** MIT
+- **Data:** [Open-Meteo](https://open-meteo.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) & [BigDataCloud](https://www.bigdatacloud.com/) key-less reverse geocoding.
