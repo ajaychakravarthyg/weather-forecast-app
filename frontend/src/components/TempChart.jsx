@@ -10,114 +10,215 @@ import {
 } from 'recharts'
 
 import { CHART_SURFACE, GRID_LINE, INK_MUTED, SERIES_COOL, SERIES_WARM } from '../theme'
-import { tempValue, unitLabels } from '../utils/units'
+import { convertWind, tempValue, unitLabels } from '../utils/units'
 import { formatDayMonth, formatHourShort, formatWeekday } from '../utils/weather'
 
 const DAILY = 'daily'
-const HOURLY = 'hourly'
+const H24 = 'h24'
+const H48 = 'h48'
 
-/**
- * Temperature over time, as a two-series area chart.
- *
- * Colour follows the *entity*, never its rank: "Temperature"/"High" is always
- * the warm hue and "Feels like"/"Low" always the cool one, so a series never
- * changes colour when the lines cross. A single shared y-axis (never a second
- * scale) keeps the two comparable by eye.
- *
- * Every plotted value is also printed in the hourly strip and the 7-day list, so
- * the tooltip enhances rather than gates the data.
- */
+const METRIC_TEMP = 'temp'
+const METRIC_RAIN = 'rain'
+const METRIC_WIND = 'wind'
+
 export default function TempChart({ daily, hourly, system }) {
   const [range, setRange] = useState(DAILY)
-  const unit = unitLabels[system].temp
+  const [metric, setMetric] = useState(METRIC_TEMP)
 
-  const { data, warmKey, coolKey, warmLabel, coolLabel, tickInterval } = useMemo(() => {
-    if (range === HOURLY) {
+  const tempUnit = unitLabels[system].temp
+  const windUnit = unitLabels[system].wind
+
+  const { data, warmLabel, coolLabel, unitSuffix, title, tickInterval } = useMemo(() => {
+    const isHourly = range !== DAILY
+    const slice = range === H24 ? hourly.slice(0, 24) : hourly
+
+    if (metric === METRIC_RAIN) {
+      if (isHourly) {
+        return {
+          warmLabel: 'Humidity',
+          coolLabel: 'Rain chance',
+          unitSuffix: '%',
+          title: `Rain & Humidity — next ${slice.length} hours`,
+          tickInterval: range === H48 ? 5 : 2,
+          data: slice.map((hour, index) => ({
+            key: hour.time,
+            axisLabel: index === 0 ? 'Now' : formatHourShort(hour.time),
+            tooltipLabel: formatHourShort(hour.time),
+            a: hour.humidity == null ? null : Math.round(hour.humidity),
+            b: hour.precipitation_probability == null ? null : Math.round(hour.precipitation_probability),
+          })),
+        }
+      }
       return {
-        warmKey: 'temp',
-        coolKey: 'feels',
+        warmLabel: 'Rain chance',
+        coolLabel: 'UV peak ×10',
+        unitSuffix: '',
+        title: 'Rain chance & UV — next 7 days',
+        tickInterval: 0,
+        data: daily.map((day, index) => ({
+          key: day.date,
+          axisLabel: formatWeekday(day.date, { isToday: index === 0 }),
+          tooltipLabel: `${formatWeekday(day.date, { isToday: index === 0 })}, ${formatDayMonth(day.date)}`,
+          a: day.precipitation_probability == null ? null : Math.round(day.precipitation_probability),
+          b: day.uv_index_max == null ? null : Math.round(day.uv_index_max * 10),
+        })),
+      }
+    }
+
+    if (metric === METRIC_WIND) {
+      if (isHourly) {
+        return {
+          warmLabel: 'Gusts',
+          coolLabel: 'Wind speed',
+          unitSuffix: ` ${windUnit}`,
+          title: `Wind & Gusts — next ${slice.length} hours`,
+          tickInterval: range === H48 ? 5 : 2,
+          data: slice.map((hour, index) => ({
+            key: hour.time,
+            axisLabel: index === 0 ? 'Now' : formatHourShort(hour.time),
+            tooltipLabel: formatHourShort(hour.time),
+            a: hour.wind_gusts == null ? null : Math.round(convertWind(hour.wind_gusts, system)),
+            b: hour.wind_speed == null ? null : Math.round(convertWind(hour.wind_speed, system)),
+          })),
+        }
+      }
+      return {
+        warmLabel: 'Max gusts',
+        coolLabel: 'Max wind',
+        unitSuffix: ` ${windUnit}`,
+        title: 'Wind & Gusts — next 7 days',
+        tickInterval: 0,
+        data: daily.map((day, index) => ({
+          key: day.date,
+          axisLabel: formatWeekday(day.date, { isToday: index === 0 }),
+          tooltipLabel: `${formatWeekday(day.date, { isToday: index === 0 })}, ${formatDayMonth(day.date)}`,
+          a: day.wind_gusts_max == null ? null : Math.round(convertWind(day.wind_gusts_max, system)),
+          b: day.wind_speed_max == null ? null : Math.round(convertWind(day.wind_speed_max, system)),
+        })),
+      }
+    }
+
+    // Temperature mode
+    if (isHourly) {
+      return {
         warmLabel: 'Temperature',
         coolLabel: 'Feels like',
-        // ~8 labels across 24 points keeps the axis readable on mobile.
-        tickInterval: 2,
-        data: hourly.map((hour, index) => ({
+        unitSuffix: tempUnit,
+        title: `Temperature trend — next ${slice.length} hours`,
+        tickInterval: range === H48 ? 5 : 2,
+        data: slice.map((hour, index) => ({
           key: hour.time,
           axisLabel: index === 0 ? 'Now' : formatHourShort(hour.time),
           tooltipLabel: formatHourShort(hour.time),
-          temp: tempValue(hour.temperature, system),
-          feels: tempValue(hour.apparent_temperature, system),
+          a: tempValue(hour.temperature, system),
+          b: tempValue(hour.apparent_temperature, system),
         })),
       }
     }
 
     return {
-      warmKey: 'temp',
-      coolKey: 'feels',
       warmLabel: 'High',
       coolLabel: 'Low',
+      unitSuffix: tempUnit,
+      title: 'Temperature trend — next 7 days',
       tickInterval: 0,
       data: daily.map((day, index) => ({
         key: day.date,
         axisLabel: formatWeekday(day.date, { isToday: index === 0 }),
         tooltipLabel: `${formatWeekday(day.date, { isToday: index === 0 })}, ${formatDayMonth(day.date)}`,
-        temp: tempValue(day.temp_max, system),
-        feels: tempValue(day.temp_min, system),
+        a: tempValue(day.temp_max, system),
+        b: tempValue(day.temp_min, system),
       })),
     }
-  }, [range, daily, hourly, system])
+  }, [range, metric, daily, hourly, system, tempUnit, windUnit])
 
-  // Pad the domain so the lines never graze the frame, then snap the bounds to a
-  // round step. Ticks are passed explicitly: with an unsnapped domain Recharts
-  // always draws a tick at each bound, which crowds the top label.
   const { domain, ticks } = useMemo(() => {
-    const values = data.flatMap((point) => [point[warmKey], point[coolKey]]).filter((v) => v != null)
+    const values = data.flatMap((point) => [point.a, point.b]).filter((v) => v != null)
     if (!values.length) return { domain: ['auto', 'auto'], ticks: undefined }
 
-    const lo = Math.min(...values)
-    const hi = Math.max(...values)
-    const pad = Math.max(1, (hi - lo) * 0.12)
-    // Pick the smallest round step that keeps the axis to ~6 labels or fewer.
-    const step = [1, 2, 5, 10, 20].find((candidate) => (hi + pad - (lo - pad)) / candidate <= 6) ?? 20
-    const min = Math.floor((lo - pad) / step) * step
+    const lo = metric === METRIC_TEMP ? Math.min(...values) : 0
+    const hi = Math.max(...values, metric === METRIC_RAIN ? 100 : 10)
+    const pad = metric === METRIC_TEMP ? Math.max(1, (hi - lo) * 0.12) : 0
+    const step = [1, 2, 5, 10, 20, 25, 50].find((candidate) => (hi + pad - (lo - pad)) / candidate <= 6) ?? 25
+    const min = metric === METRIC_TEMP ? Math.floor((lo - pad) / step) * step : 0
     const max = Math.ceil((hi + pad) / step) * step
 
     const tickValues = []
     for (let value = min; value <= max + 1e-9; value += step) tickValues.push(Math.round(value))
     return { domain: [min, max], ticks: tickValues }
-  }, [data, warmKey, coolKey])
+  }, [data, metric])
+
+  const yTickFmt = (value) => {
+    if (metric === METRIC_TEMP) return `${value}°`
+    if (metric === METRIC_RAIN) return `${value}%`
+    return `${value}`
+  }
 
   return (
-    <section className="card chart" aria-label="Temperature chart">
-      <header className="card__header">
+    <section id="section-chart" className="card metallic-card chart reveal" aria-label="Interactive weather trends">
+      <header className="card__header card__header--wrap">
         <div>
-          <h2 className="card__title">
-            {range === DAILY ? 'Temperature trend — next 7 days' : 'Temperature trend — next 24 hours'}
-          </h2>
-          <p className="card__hint">Shown in {unit}</p>
+          <h2 className="card__title">{title}</h2>
+          <p className="card__hint">Switch metrics &amp; horizons interactively</p>
         </div>
 
-        {/* Only one chart on the page, so its range switch lives in its header. */}
-        <div className="segmented" role="group" aria-label="Chart range">
-          <button
-            type="button"
-            className={`segmented__btn${range === DAILY ? ' is-active' : ''}`}
-            aria-pressed={range === DAILY}
-            onClick={() => setRange(DAILY)}
-          >
-            7 days
-          </button>
-          <button
-            type="button"
-            className={`segmented__btn${range === HOURLY ? ' is-active' : ''}`}
-            aria-pressed={range === HOURLY}
-            onClick={() => setRange(HOURLY)}
-          >
-            24 hours
-          </button>
+        <div className="chart__controls">
+          <div className="segmented" role="group" aria-label="Chart metric">
+            <button
+              type="button"
+              className={`segmented__btn${metric === METRIC_TEMP ? ' is-active' : ''}`}
+              aria-pressed={metric === METRIC_TEMP}
+              onClick={() => setMetric(METRIC_TEMP)}
+            >
+              Temp
+            </button>
+            <button
+              type="button"
+              className={`segmented__btn${metric === METRIC_RAIN ? ' is-active' : ''}`}
+              aria-pressed={metric === METRIC_RAIN}
+              onClick={() => setMetric(METRIC_RAIN)}
+            >
+              Rain
+            </button>
+            <button
+              type="button"
+              className={`segmented__btn${metric === METRIC_WIND ? ' is-active' : ''}`}
+              aria-pressed={metric === METRIC_WIND}
+              onClick={() => setMetric(METRIC_WIND)}
+            >
+              Wind
+            </button>
+          </div>
+
+          <div className="segmented" role="group" aria-label="Chart range">
+            <button
+              type="button"
+              className={`segmented__btn${range === DAILY ? ' is-active' : ''}`}
+              aria-pressed={range === DAILY}
+              onClick={() => setRange(DAILY)}
+            >
+              7d
+            </button>
+            <button
+              type="button"
+              className={`segmented__btn${range === H24 ? ' is-active' : ''}`}
+              aria-pressed={range === H24}
+              onClick={() => setRange(H24)}
+            >
+              24h
+            </button>
+            <button
+              type="button"
+              className={`segmented__btn${range === H48 ? ' is-active' : ''}`}
+              aria-pressed={range === H48}
+              onClick={() => setRange(H48)}
+            >
+              48h
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Legend is always present for two series — identity never rests on colour alone. */}
       <ul className="legend">
         <li className="legend__item">
           <span className="legend__key" style={{ background: SERIES_WARM }} aria-hidden="true" />
@@ -131,20 +232,18 @@ export default function TempChart({ daily, hourly, system }) {
 
       <div className="chart__canvas">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -18 }}>
+          <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -14 }}>
             <defs>
-              {/* Area fills are a ~10% wash, never a saturated block. */}
               <linearGradient id="fillWarm" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={SERIES_WARM} stopOpacity={0.18} />
+                <stop offset="0%" stopColor={SERIES_WARM} stopOpacity={0.26} />
                 <stop offset="100%" stopColor={SERIES_WARM} stopOpacity={0} />
               </linearGradient>
               <linearGradient id="fillCool" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={SERIES_COOL} stopOpacity={0.18} />
+                <stop offset="0%" stopColor={SERIES_COOL} stopOpacity={0.26} />
                 <stop offset="100%" stopColor={SERIES_COOL} stopOpacity={0} />
               </linearGradient>
             </defs>
 
-            {/* Recessive hairline gridlines — horizontal only, solid, never dashed. */}
             <CartesianGrid stroke={GRID_LINE} strokeWidth={1} vertical={false} />
 
             <XAxis
@@ -162,42 +261,40 @@ export default function TempChart({ daily, hourly, system }) {
               tick={{ fill: INK_MUTED, fontSize: 12 }}
               tickLine={false}
               axisLine={false}
-              tickFormatter={(value) => `${value}°`}
+              tickFormatter={yTickFmt}
               width={56}
             />
 
             <Tooltip
-              content={<ChartTooltip warmLabel={warmLabel} coolLabel={coolLabel} unit={unit} />}
-              // The crosshair finds the X so readers aim at a time, not at a 2px line.
-              cursor={{ stroke: 'rgba(255,255,255,0.28)', strokeWidth: 1 }}
+              content={<ChartTooltip warmLabel={warmLabel} coolLabel={coolLabel} unit={unitSuffix} />}
+              cursor={{ stroke: 'rgba(255,255,255,0.34)', strokeWidth: 1 }}
             />
 
             <Area
               type="monotone"
-              dataKey={coolKey}
+              dataKey="b"
               name={coolLabel}
               stroke={SERIES_COOL}
-              strokeWidth={2}
+              strokeWidth={2.2}
               strokeLinecap="round"
               strokeLinejoin="round"
               fill="url(#fillCool)"
               dot={false}
-              // 2px ring in the surface colour keeps the marker legible where lines cross.
-              activeDot={{ r: 4.5, fill: SERIES_COOL, stroke: CHART_SURFACE, strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: SERIES_COOL, stroke: CHART_SURFACE, strokeWidth: 2 }}
               isAnimationActive
               animationDuration={550}
             />
             <Area
               type="monotone"
-              dataKey={warmKey}
+              dataKey="a"
               name={warmLabel}
               stroke={SERIES_WARM}
-              strokeWidth={2}
+              strokeWidth={2.2}
               strokeLinecap="round"
               strokeLinejoin="round"
               fill="url(#fillWarm)"
               dot={false}
-              activeDot={{ r: 4.5, fill: SERIES_WARM, stroke: CHART_SURFACE, strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: SERIES_WARM, stroke: CHART_SURFACE, strokeWidth: 2 }}
               isAnimationActive
               animationDuration={550}
             />
@@ -208,17 +305,13 @@ export default function TempChart({ daily, hourly, system }) {
   )
 }
 
-/**
- * One tooltip listing every series at the hovered X. The value leads (strong,
- * high-contrast) and the series name follows, keyed by a short line of its colour.
- */
 function ChartTooltip({ active, payload, warmLabel, coolLabel, unit }) {
   if (!active || !payload?.length) return null
 
   const point = payload[0].payload
   const rows = [
-    { label: warmLabel, value: point.temp, color: SERIES_WARM },
-    { label: coolLabel, value: point.feels, color: SERIES_COOL },
+    { label: warmLabel, value: point.a, color: SERIES_WARM },
+    { label: coolLabel, value: point.b, color: SERIES_COOL },
   ]
 
   return (

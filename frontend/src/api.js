@@ -3,9 +3,10 @@
  *
  * Open-Meteo is free for non-commercial use, requires no API key, and supports
  * browser CORS out of the box:
- *   - Geocoding: https://geocoding-api.open-meteo.com/v1/search
- *   - Forecast:  https://api.open-meteo.com/v1/forecast
- *   - Archive:   https://archive-api.open-meteo.com/v1/archive
+ *   - Geocoding:   https://geocoding-api.open-meteo.com/v1/search
+ *   - Forecast:    https://api.open-meteo.com/v1/forecast
+ *   - Air Quality: https://air-quality-api.open-meteo.com/v1/air-quality
+ *   - Archive:     https://archive-api.open-meteo.com/v1/archive
  */
 
 import { ARCHIVE_FIELDS, archiveDateRange, buildFacts } from './insights'
@@ -13,6 +14,7 @@ import { describeWeatherCode } from './weatherCodes'
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search'
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'
+const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality'
 const ARCHIVE_URL = 'https://archive-api.open-meteo.com/v1/archive'
 const REVERSE_GEOCODE_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client'
 
@@ -20,6 +22,7 @@ const CURRENT_FIELDS = [
   'temperature_2m',
   'relative_humidity_2m',
   'apparent_temperature',
+  'dew_point_2m',
   'is_day',
   'precipitation',
   'weather_code',
@@ -34,9 +37,15 @@ const CURRENT_FIELDS = [
 const HOURLY_FIELDS = [
   'temperature_2m',
   'apparent_temperature',
+  'dew_point_2m',
   'precipitation_probability',
+  'precipitation',
   'relative_humidity_2m',
+  'surface_pressure',
+  'cloud_cover',
   'wind_speed_10m',
+  'wind_gusts_10m',
+  'uv_index',
   'visibility',
   'weather_code',
   'is_day',
@@ -46,13 +55,28 @@ const DAILY_FIELDS = [
   'weather_code',
   'temperature_2m_max',
   'temperature_2m_min',
+  'apparent_temperature_max',
+  'apparent_temperature_min',
   'sunrise',
   'sunset',
   'daylight_duration',
   'precipitation_sum',
   'precipitation_probability_max',
   'wind_speed_10m_max',
+  'wind_gusts_10m_max',
   'uv_index_max',
+]
+
+const AIR_QUALITY_FIELDS = [
+  'us_aqi',
+  'european_aqi',
+  'pm2_5',
+  'pm10',
+  'ozone',
+  'nitrogen_dioxide',
+  'sulphur_dioxide',
+  'carbon_monoxide',
+  'uv_index',
 ]
 
 /** Static build talks directly to Open-Meteo (no sleeping backend). */
@@ -95,6 +119,7 @@ class TTLCache {
 }
 
 const forecastCache = new TTLCache(10 * 60 * 1000) // 10 minutes
+const aqiCache = new TTLCache(15 * 60 * 1000) // 15 minutes
 const geocodeCache = new TTLCache(24 * 60 * 60 * 1000) // 24 hours
 const archiveCache = new TTLCache(24 * 60 * 60 * 1000, 64) // 24 hours
 
@@ -175,7 +200,7 @@ function hourlyStartIndex(times, currentTime) {
   return index >= 0 ? index : 0
 }
 
-function buildWeatherResponse(location, payload, hourlyHours = 24) {
+function buildWeatherResponse(location, payload, hourlyHours = 48) {
   const currentRaw = payload?.current ?? {}
   const dailyRaw = payload?.daily ?? {}
   const hourlyRaw = payload?.hourly ?? {}
@@ -193,12 +218,15 @@ function buildWeatherResponse(location, payload, hourlyHours = 24) {
       date,
       temp_max: at(dailyRaw.temperature_2m_max, i),
       temp_min: at(dailyRaw.temperature_2m_min, i),
+      apparent_temp_max: at(dailyRaw.apparent_temperature_max, i),
+      apparent_temp_min: at(dailyRaw.apparent_temperature_min, i),
       weather_code: code,
       description: info.description,
       group: info.group,
       precipitation_sum: at(dailyRaw.precipitation_sum, i),
       precipitation_probability: at(dailyRaw.precipitation_probability_max, i),
       wind_speed_max: at(dailyRaw.wind_speed_10m_max, i),
+      wind_gusts_max: at(dailyRaw.wind_gusts_10m_max, i),
       uv_index_max: at(dailyRaw.uv_index_max, i),
       sunrise: at(dailyRaw.sunrise, i),
       sunset: at(dailyRaw.sunset, i),
@@ -217,9 +245,15 @@ function buildWeatherResponse(location, payload, hourlyHours = 24) {
       time: hourlyTimes[i],
       temperature: at(hourlyRaw.temperature_2m, i),
       apparent_temperature: at(hourlyRaw.apparent_temperature, i),
+      dew_point: at(hourlyRaw.dew_point_2m, i),
       precipitation_probability: at(hourlyRaw.precipitation_probability, i),
+      precipitation: at(hourlyRaw.precipitation, i),
       humidity: at(hourlyRaw.relative_humidity_2m, i),
+      pressure: at(hourlyRaw.surface_pressure, i),
+      cloud_cover: at(hourlyRaw.cloud_cover, i),
       wind_speed: at(hourlyRaw.wind_speed_10m, i),
+      wind_gusts: at(hourlyRaw.wind_gusts_10m, i),
+      uv_index: at(hourlyRaw.uv_index, i),
       visibility: at(hourlyRaw.visibility, i),
       weather_code: code,
       description: info.description,
@@ -235,6 +269,7 @@ function buildWeatherResponse(location, payload, hourlyHours = 24) {
     time: currentRaw.time || '',
     temperature: currentRaw.temperature_2m ?? null,
     apparent_temperature: currentRaw.apparent_temperature ?? null,
+    dew_point: currentRaw.dew_point_2m ?? at(hourlyRaw.dew_point_2m, start),
     humidity: currentRaw.relative_humidity_2m ?? null,
     pressure: currentRaw.pressure_msl ?? currentRaw.surface_pressure ?? null,
     wind_speed: currentRaw.wind_speed_10m ?? null,
@@ -243,6 +278,7 @@ function buildWeatherResponse(location, payload, hourlyHours = 24) {
     precipitation: currentRaw.precipitation ?? null,
     cloud_cover: currentRaw.cloud_cover ?? null,
     visibility: at(hourlyRaw.visibility, start),
+    uv_index_now: at(hourlyRaw.uv_index, start),
     is_day: currentRaw.is_day === undefined || currentRaw.is_day === null ? true : Boolean(currentRaw.is_day),
     weather_code: currentCode,
     description: currentInfo.description,
@@ -258,7 +294,7 @@ function buildWeatherResponse(location, payload, hourlyHours = 24) {
   return { location: resolvedLocation, current, daily, hourly }
 }
 
-async function fetchForecast(location, { hours = 24, signal } = {}) {
+async function fetchForecast(location, { hours = 48, signal } = {}) {
   const key = `fc:${Number(location.latitude).toFixed(4)},${Number(location.longitude).toFixed(4)}`
   let payload = forecastCache.get(key)
   if (!payload) {
@@ -390,6 +426,43 @@ export async function fetchWeatherByCoords(lat, lon, { place, signal } = {}) {
   }
 
   return fetchForecast(location, { signal })
+}
+
+/** Live Air Quality metrics (US AQI, EU AQI, PM2.5, PM10, O3, NO2, SO2, CO). Fails soft. */
+export async function fetchAirQuality(lat, lon, { signal } = {}) {
+  try {
+    const key = `aqi:${Number(lat).toFixed(3)},${Number(lon).toFixed(3)}`
+    let payload = aqiCache.get(key)
+    if (!payload) {
+      payload = await fetchJson(
+        AIR_QUALITY_URL,
+        {
+          latitude: lat,
+          longitude: lon,
+          current: AIR_QUALITY_FIELDS.join(','),
+          timezone: 'auto',
+        },
+        { signal },
+      )
+      aqiCache.set(key, payload)
+    }
+    const c = payload?.current
+    if (!c) return null
+    return {
+      us_aqi: c.us_aqi ?? null,
+      european_aqi: c.european_aqi ?? null,
+      pm2_5: c.pm2_5 ?? null,
+      pm10: c.pm10 ?? null,
+      ozone: c.ozone ?? null,
+      no2: c.nitrogen_dioxide ?? null,
+      so2: c.sulphur_dioxide ?? null,
+      co: c.carbon_monoxide ?? null,
+      uv_index: c.uv_index ?? null,
+    }
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
+    return null
+  }
 }
 
 /**

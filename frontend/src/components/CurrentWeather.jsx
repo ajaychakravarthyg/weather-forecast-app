@@ -49,12 +49,13 @@ export default function CurrentWeather({ location, current, system, now }) {
     },
     { label: 'Visibility', value: formatVisibility(current.visibility, system), icon: 'eye' },
     { label: 'Cloud cover', value: formatPercent(current.cloud_cover), icon: 'cloud' },
+    { label: 'Dew point', value: formatTemp(current.dew_point, system, { withUnit: true }), icon: 'droplet' },
     { label: 'Precipitation', value: formatPrecip(current.precipitation, system), icon: 'droplet' },
     { label: 'Daylight', value: formatDuration(current.daylight_duration), icon: 'hourglass' },
   ]
 
   return (
-    <section className="card hero" aria-label="Current weather">
+    <section id="section-overview" className="card metallic-card hero reveal is-visible" aria-label="Current weather">
       <div className="hero__main">
         <div className="hero__place">
           <h1 className="hero__city">{location.name}</h1>

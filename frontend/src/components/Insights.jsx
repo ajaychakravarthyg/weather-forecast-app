@@ -12,7 +12,7 @@ import Icon from './Icon'
 export default function Insights({ facts, loading, locationName }) {
   if (loading) {
     return (
-      <section className="card" aria-label="Local climate insights">
+      <section id="section-insights" className="card metallic-card reveal is-visible" aria-label="Local climate insights">
         <header className="card__header">
           <h2 className="card__title">Local climate</h2>
         </header>
@@ -34,7 +34,7 @@ export default function Insights({ facts, loading, locationName }) {
   if (!facts?.length) return null
 
   return (
-    <section className="card" aria-label="Local climate insights">
+    <section id="section-insights" className="card metallic-card reveal is-visible" aria-label="Local climate insights">
       <header className="card__header">
         <div>
           <h2 className="card__title">Local climate</h2>
