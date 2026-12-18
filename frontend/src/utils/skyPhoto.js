@@ -73,7 +73,7 @@ export function candidatePaths(group, isDay) {
   for (const stem of stems) {
     if (seen.has(stem)) continue
     seen.add(stem)
-    for (const ext of EXTENSIONS) paths.push(`/${BASE}/${stem}.${ext}`)
+    for (const ext of EXTENSIONS) paths.push(`${import.meta.env.BASE_URL}${BASE}/${stem}.${ext}`)
   }
   return paths
 }

@@ -2,7 +2,13 @@
 
 This is a **100% static React (Vite) app** — no backend server, no database, no API keys, and zero cold-start latency.
 
-## Option 1 — Vercel (Recommended)
+## Option 1 — GitHub Pages (Active)
+
+Pushes to `main` and published **GitHub Releases** automatically build and deploy the static bundle via `.github/workflows/deploy-pages.yml`:
+
+- **Live URL:** https://ajaychakravarthyg.github.io/weather-forecast-app/
+
+## Option 2 — Vercel
 
 1. Go to **[vercel.com](https://vercel.com)** → **Add New** → **Project** → import this repo.
 2. Set:
